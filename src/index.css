@@ -1,0 +1,73 @@
+@import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&family=Inter:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 6.7%;
+    --foreground: 0 0% 91.8%;
+
+    --card: 0 0% 11%;
+    --card-foreground: 0 0% 91.8%;
+
+    --popover: 0 0% 11%;
+    --popover-foreground: 0 0% 91.8%;
+
+    --primary: 200 100% 50%;
+    --primary-foreground: 0 0% 6.7%;
+
+    --secondary: 0 0% 11%;
+    --secondary-foreground: 0 0% 91.8%;
+
+    --muted: 0 0% 15%;
+    --muted-foreground: 0 0% 40%;
+
+    --accent: 200 100% 50%;
+    --accent-foreground: 0 0% 6.7%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 91.8%;
+
+    --border: 0 0% 91.8%;
+    --input: 0 0% 20%;
+    --ring: 200 100% 50%;
+
+    --radius: 0px;
+
+    --locked: 0 0% 40%;
+
+    --sidebar-background: 0 0% 6.7%;
+    --sidebar-foreground: 0 0% 91.8%;
+    --sidebar-primary: 200 100% 50%;
+    --sidebar-primary-foreground: 0 0% 6.7%;
+    --sidebar-accent: 0 0% 15%;
+    --sidebar-accent-foreground: 0 0% 91.8%;
+    --sidebar-border: 0 0% 20%;
+    --sidebar-ring: 200 100% 50%;
+
+    --font-mono: 'Roboto Mono', monospace;
+    --font-sans: 'Inter', sans-serif;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, h4, h5, h6, button, [role="button"] {
+    font-family: var(--font-mono);
+  }
+}
+
+@keyframes drain {
+  from { width: 100%; }
+  to { width: 0%; }
+}

@@ -1,0 +1,202 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Production builds
+dist/
+dist-ssr
+build/
+*.tgz
+*.tar.gz
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.local
+
+# IDE files
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS generated files
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# Runtime data
+pids/
+*.pid
+*.seed
+*.pid.lock
+
+# Coverage directory used by tools like istanbul
+coverage/
+*.lcov
+
+# nyc test coverage
+.nyc_output/
+
+# TypeScript cache
+*.tsbuildinfo
+
+# Optional npm cache directory
+.npm
+
+# Optional eslint cache
+.eslintcache
+
+# Optional REPL history
+.node_repl_history
+
+# Output of 'npm pack'
+*.tgz
+
+# Yarn Integrity file
+.yarn-integrity
+
+# parcel-bundler cache (https://parceljs.org/)
+.cache
+.parcel-cache
+
+# Vite
+.vite/
+
+# PM2
+.pm2/
+
+# Server data (keep structure, ignore content)
+server-data.json
+!server-data.json.backup
+
+# Auto-generated files
+auto-save-*.txt
+operator-details-*.txt
+assignments-*.csv
+*.csv
+*.txt
+
+# Temporary folders
+tmp/
+temp/
+temp/
+
+# Backup files
+*.backup
+*.bak
+*.old
+
+# Test files
+test-results/
+coverage/
+
+# Docker
+.dockerignore
+
+# SSL certificates
+*.pem
+*.key
+*.crt
+*.csr
+
+# Private keys
+id_rsa
+id_rsa.pub
+*.pem
+*.key
+
+# Configuration secrets
+secrets.json
+private.json
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Large binary files
+*.mp4
+*.avi
+*.mov
+*.wmv
+*.flv
+*.webm
+*.mkv
+*.3gp
+*.3g2
+
+# Images that should be optimized
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.bmp
+*.tiff
+*.webp
+*.svg
+
+# Audio files
+*.mp3
+*.wav
+*.ogg
+*.flac
+*.aac
+*.m4a
+
+# Archives and compressed files
+*.zip
+*.rar
+*.7z
+*.tar.gz
+*.tgz
+*.tar.bz2
+*.tar.xz
+
+# Keep important files but ignore their content
+!server-data.json
+server-data.json
+
+# Keep example files but ignore generated ones
+examples/
+!examples/*.txt
+!examples/*.json
+!examples/*.md
+
+# Ignore logs but keep logs directory
+logs/
+!logs/.gitkeep
+
+# Ignore uploads but keep uploads directory
+uploads/
+!uploads/.gitkeep
+
+# Ignore backups but keep backup structure
+backups/
+!backups/.gitkeep
