@@ -81,9 +81,16 @@ interface Assignment {
   selectedAt: number | null;
 }
 
+interface Officer {
+  ndc: string;
+  rank: string;
+  name: string;
+}
+
 interface Assignments {
   [userId: number]: Assignment;
 }
+
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -325,7 +332,7 @@ class RealTimeSync {
 
 // Pre-assigned NDC to Country mappings
 const PRE_ASSIGNED_NDCS: { [ndc: string]: string } = {
-  // "NDC-150": "Indonesia",
+  // "NDC-1673": "Indonesia",
   // "NDC-183": "Indonesia",
   // "NDC-184": "India",
   // Add more pre-assigned mappings here
@@ -356,6 +363,7 @@ export default function CountryAssignment() {
   const [countdownRemaining, setCountdownRemaining] = useState<number>(0);
   const [showSummary, setShowSummary] = useState(false);
   const [editingLimits, setEditingLimits] = useState(false);
+  const [officerDetails, setOfficerDetails] = useState<{ [ndc: string]: Officer }>({});
   const [syncStatus, setSyncStatus] = useState<string>('🔄 Connecting...');
   const [autoSaveFiles, setAutoSaveFiles] = useState<boolean>(false); // Toggle for auto file downloads - OFF by default
   const [showNdcConfirmation, setShowNdcConfirmation] = useState<boolean>(false);
@@ -363,6 +371,7 @@ export default function CountryAssignment() {
   const [ndcConfirmationInput, setNdcConfirmationInput] = useState<string>('');
   const [ndcConfirmationError, setNdcConfirmationError] = useState<string>('');
   const [isConfirmingNdc, setIsConfirmingNdc] = useState<boolean>(false);
+  const [showResetConfirmation, setShowResetConfirmation] = useState(false);
   const shuffleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncRef = useRef<RealTimeSync | null>(null);
 
@@ -468,7 +477,7 @@ export default function CountryAssignment() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
-      console.log('✅ Operator status saved to notepad');
+      console.log('✅ Officer status saved to notepad');
     } catch (error) {
       console.error('❌ Error saving operator status:', error);
     }
@@ -476,16 +485,16 @@ export default function CountryAssignment() {
 
   async function saveOperatorDetailsToNotepad(assignments: Assignments, operators: string[], operatorNames: { [key: number]: string }): Promise<void> {
     try {
-      const detailsText = `=== OPERATOR DETAILS ===
+      const detailsText = `=== OFFICER DETAILS ===
 ${operators.map((name, index) => {
         const id = index + 1;
         const assignment = assignments[id];
-        return `Operator ${id}: ${name} - ${assignment ? `Assigned to ${assignment.country}` : 'Unassigned'}`;
+        return `Officer ${id}: ${name} - ${assignment ? `Assigned to ${assignment.country}` : 'Unassigned'}`;
       }).join('\n')}
 
 === COUNTRY ASSIGNMENTS ===
 ${Object.entries(assignments).map(([id, assignment]) =>
-        `Operator ${id}: ${assignment?.country || 'Unassigned'}`
+        `Officer ${id}: ${assignment?.country || 'Unassigned'}`
       ).join('\n')}
 
 === COUNTRY LIMITS ===
@@ -494,9 +503,9 @@ ${Object.entries(countryLimits).map(([country, limit]) =>
       ).join('\n')}
 
 === STATISTICS ===
-Total Operators: ${operators.length}
+Total Officers: ${operators.length}
 Total Assigned: ${Object.values(assignments).filter(a => a).length}
-Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
+Locked Officers: ${Object.values(assignments).filter(a => isLocked(a)).length}
 `;
 
       // Create a blob and download as text file
@@ -510,7 +519,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
-      console.log('✅ Operator details saved to notepad');
+      console.log('✅ Officer details saved to notepad');
     } catch (error) {
       console.error('❌ Error saving operator details:', error);
     }
@@ -580,8 +589,19 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
     // Load both countries and operators
     Promise.all([
       fetch(COUNTRIES_URL).then(r => r.text()),
-      fetch(OPERATORS_URL).then(r => r.text()).catch(() => null) // Operators file is optional
-    ]).then(([countriesText, operatorsText]) => {
+      fetch(OPERATORS_URL).then(r => r.text()).catch(() => null), // Operators file is optional
+      fetch('/officers.json').then(r => r.json()).catch(() => null) // Officer details file is optional
+    ]).then(([countriesText, operatorsText, officerData]) => {
+      // Load officer details into a map
+      if (officerData) {
+        const officerMap = officerData.reduce((acc: { [key: string]: Officer }, officer: Officer) => {
+          acc[officer.ndc] = officer;
+          return acc;
+        }, {});
+        setOfficerDetails(officerMap);
+        console.log('👮‍♂️ Loaded officer details');
+      }
+
       // Load countries with limits from server
       if (countriesText && typeof countriesText === 'string') {
         console.log('📂 Raw countries.txt content:', countriesText);
@@ -868,7 +888,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
             body { font-family: Arial, sans-serif; }
             h1, h2, h3 { color: #333; }
             table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 12px; }
             th { background-color: #f2f2f2; }
             .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #8b5cf6; padding-bottom: 10px; }
             .header h1 { color: #8b5cf6; margin: 0; }
@@ -880,13 +900,14 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
           </style>
           
           <div class="header">
-            <h1>Country Assignment Final Report</h1>
+            <h1>National Defence College</h1>
+            <h2>Country Assignment Final Report</h2>
             <p>Generated on: ${new Date().toLocaleString()}</p>
           </div>
   
           <div class="summary-grid">
             <div class="summary-box">
-              <h3>Total Operators</h3>
+              <h3>Total Officers</h3>
               <p>${operators.length}</p>
             </div>
             <div class="summary-box">
@@ -923,25 +944,31 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
           <table>
             <thead>
               <tr>
-                <th>Operator ID</th>
-                <th>Operator Name</th>
-                <th>Assigned Country</th>
+                <th>NDC No</th>
+                <th>Rank</th>
+                <th>Name</th>
+                <th>Country</th>
                 <th>Assigned At</th>
               </tr>
             </thead>
             <tbody>
-              ${assignedOperators.map(([id, assignment]) => `
-                <tr>
-                  <td>${id}</td>
-                  <td>${operators[parseInt(id) - 1]}</td>
-                  <td>${assignment.country}</td>
-                  <td>${assignment.selectedAt ? new Date(assignment.selectedAt).toLocaleString() : 'N/A'}</td>
-                </tr>
-              `).join('')}
+              ${assignedOperators.map(([id, assignment]) => {
+        const ndc = operators[parseInt(id) - 1];
+        const officer = officerDetails[ndc];
+        return `
+                  <tr>
+                    <td>${ndc}</td>
+                    <td>${officer?.rank || 'N/A'}</td>
+                    <td>${officer?.name || 'N/A'}</td>
+                    <td>${assignment.country}</td>
+                    <td>${assignment.selectedAt ? new Date(assignment.selectedAt).toLocaleString() : 'N/A'}</td>
+                  </tr>
+                `;
+      }).join('')}
             </tbody>
           </table>
-        </div>
-      `;
+          </div>
+          `;
 
       const printWindow = window.open('', '_blank');
       if (printWindow) {
@@ -953,7 +980,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
           </head>
           <body>${reportHtml}</body>
           </html>
-        `);
+          `);
         printWindow.document.close();
         setTimeout(() => {
           printWindow.print();
@@ -966,9 +993,8 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
       console.error('❌ Error generating full report PDF:', error);
       alert('Failed to generate PDF report.');
     }
-  }, [assignments, operators, countryLimits]);
-
-  const handleReset = useCallback(async () => {
+  }, [assignments, operators, countryLimits, officerDetails]);
+  const proceedWithReset = useCallback(async () => {
     // Generate and download the full PDF report before resetting
     generateFullReportPdf();
 
@@ -997,7 +1023,12 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
     }
 
     console.log('🔄 All assignments reset');
+    setShowResetConfirmation(false); // Close the dialog
   }, [assignments, operators, operatorNames, generateFullReportPdf, syncRef]);
+
+  const handleReset = useCallback(() => {
+    setShowResetConfirmation(true);
+  }, []);
 
   // Function to generate PDF for selected user
   const generateUserPdf = useCallback((userId: number, assignment: Assignment) => {
@@ -1021,10 +1052,10 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
           </div>
           
           <div style="border: 2px solid #8b5cf6; border-radius: 10px; padding: 20px; margin-bottom: 20px; background: #f9fafb;">
-            <h2 style="color: #7c3aed; font-size: 18px; margin-bottom: 15px;">👤 Operator Details</h2>
+            <h2 style="color: #7c3aed; font-size: 18px; margin-bottom: 15px;">👤 Officer Details</h2>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px;">
               <div>
-                <strong style="color: #6b21a8;">Operator ID:</strong> ${userId}
+                <strong style="color: #6b21a8;">Officer ID:</strong> ${userId}
               </div>
               <div>
                 <strong style="color: #6b21a8;">NDC Number:</strong> ${operatorName}
@@ -1050,7 +1081,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
           <div style="border: 1px solid #e5e7eb; border-radius: 8px; padding: 15px; margin-bottom: 20px; background: #fef3c7;">
             <h3 style="color: #92400e; font-size: 16px; margin-bottom: 10px;">📋 Assignment Summary</h3>
             <div style="font-size: 14px; line-height: 1.6;">
-              <p><strong>Operator ${userId} (${operatorName})</strong> has been successfully assigned to <strong>${country}</strong>.</p>
+              <p><strong>Officer ${userId} (${operatorName})</strong> has been successfully assigned to <strong>${country}</strong>.</p>
               <p>This assignment is ${isLocked(assignment) ? 'currently locked and cannot be changed' : 'available and can be modified'}.</p>
             </div>
           </div>
@@ -1122,7 +1153,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
       console.log('📊 Exporting assignments to Excel...');
 
       // Create CSV content (Excel can open CSV files)
-      let csvContent = 'Operator ID,Operator Name,Country,Assigned At,Locked At,Status\n';
+      let csvContent = 'Officer ID,Officer Name,Country,Assigned At,Locked At,Status\n';
 
       // Add ALL operators (both assigned and unassigned)
       operators.forEach((operatorName, index) => {
@@ -1137,7 +1168,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
 
       // Add summary section
       csvContent += '\n\nSummary\n';
-      csvContent += 'Total Operators,' + operators.length + '\n';
+      csvContent += 'Total Officers,' + operators.length + '\n';
       csvContent += 'Total Assigned,' + Object.keys(assignments).length + '\n';
       csvContent += 'Total Locked,' + Object.values(assignments).filter(a => isLocked(a)).length + '\n';
 
@@ -1170,6 +1201,10 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
       console.error('❌ Error exporting to Excel:', error);
     }
   }, [assignments, operatorNames, operators.length, countryLimits]);
+
+  const handleDownloadReport = useCallback(() => {
+    generateFullReportPdf();
+  }, [generateFullReportPdf]);
 
   const handleResetLimits = useCallback(() => {
     setCountryLimits({});
@@ -1224,6 +1259,14 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
               className="px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-mono text-sm border border-purple-400 hover:from-purple-700 to-pink-700 hover:shadow-lg transform hover:scale-105 transition-all duration-200"
             >
               {showSummary ? 'Hide' : 'Show'} Summary
+            </button>
+
+            {/* Download Report Button */}
+            <button
+              onClick={handleDownloadReport}
+              className="px-4 py-2 bg-gradient-to-r from-blue-500 to-sky-500 text-white font-mono text-sm border border-blue-400 hover:from-blue-600 hover:to-sky-600 hover:shadow-lg transform hover:scale-105 transition-all duration-200"
+            >
+              📄 Download Report
             </button>
 
             {/* Export to Excel Button */}
@@ -1294,10 +1337,10 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
           </div>
         </div>
 
-        {/* Combined: Operator Selection + Assignment Card in One Line */}
+        {/* Combined: Officer Selection + Assignment Card in One Line */}
         <div className="flex flex-col lg:flex-row gap-6 w-full max-w-7xl">
 
-          {/* Left: Operator Selection */}
+          {/* Left: Officer Selection */}
           <div className="flex-1">
             <h2 className="font-mono text-sm tracking-widest uppercase text-purple-300 text-center mb-4">
               ✨ Officer NDC No ✨
@@ -1381,7 +1424,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
               {isShuffling ? (
                 <>
                   <span className="font-mono text-xs tracking-widest uppercase text-pink-300">
-                    Operator {selectedUser}
+                    Officer {selectedUser}
                   </span>
                   <span className="font-mono text-3xl sm:text-4xl font-bold text-pink-300 animate-pulse drop-shadow-lg">
                     {shufflingDisplay}
@@ -1398,7 +1441,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
                     className={`font-mono text-xs tracking-widest uppercase ${locked ? "text-purple-300" : "text-green-300"
                       }`}
                   >
-                    {operators[selectedUser - 1] || `Operator ${selectedUser}`}
+                    {operators[selectedUser - 1] || `Officer ${selectedUser}`}
                   </span>
                   <span
                     className={`font-mono text-3xl sm:text-4xl font-bold ${locked ? "text-purple-200" : "text-green-200"
@@ -1430,10 +1473,10 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
                     )}
                   </div>
 
-                  {/* Individual Operator Summary */}
+                  {/* Individual Officer Summary */}
                   <div className="border border-purple-400/50 bg-purple-900/20 p-3 sm:p-4 rounded-lg backdrop-blur-sm mt-2">
                     <h4 className="font-mono text-xs font-bold text-purple-300 mb-2">
-                      📋 OPERATOR SUMMARY 📋
+                      📋 OFFICER SUMMARY 📋
                     </h4>
                     <div className="space-y-2">
                       <div className="flex justify-between items-center">
@@ -1475,7 +1518,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
                 </>
               ) : (
                 <span className="font-mono text-sm text-purple-400">
-                  Select an operator
+                  Select an officer
                 </span>
               )}
             </div>
@@ -1593,7 +1636,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
                   </span>
                 </div>
                 <div className="bg-black/30 p-3 rounded-lg">
-                  <span className="text-blue-400 block">Operators Locked:</span>
+                  <span className="text-blue-400 block">Officers Locked:</span>
                   <span className="ml-2 text-blue-200 font-bold">
                     {Object.values(assignments).filter(a => isLocked(a)).length} / {operators.length}
                   </span>
@@ -1604,18 +1647,18 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
         </div>
       )}
 
-      {/* Edit Operator Name Modal */}
+      {/* Edit Officer Name Modal */}
       {editingOperator !== null && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <div className="bg-card border border-foreground p-6 rounded-lg max-w-sm w-full">
             <h3 className="font-mono text-lg font-bold mb-4">
-              Edit Operator {editingOperator} Name
+              Edit Officer {editingOperator} Name
             </h3>
             <input
               type="text"
               value={tempName}
               onChange={(e) => setTempName(e.target.value)}
-              placeholder="Enter operator name (e.g., Alpha, Bravo, Charlie)"
+              placeholder="Enter officer name (e.g., Alpha, Bravo, Charlie)"
               className="w-full px-3 py-2 border border-foreground bg-background font-mono text-sm focus:outline-none focus:border-primary mb-4"
               autoFocus
               onKeyDown={(e) => {
@@ -1652,7 +1695,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
               🔍 Confirm NDC Number
             </h3>
             <p className="font-mono text-sm text-purple-300 mb-4">
-              To assign a country to Operator {pendingUserId}, please enter the exact NDC number:
+              Kindly enter the exact NDC number in order to assign a country to the {pendingUserId}th Officer.
             </p>
             <div className="bg-black/30 p-3 rounded-lg mb-4">
               <p className="font-mono text-xs text-purple-400 mb-2">Required NDC:</p>
@@ -1674,7 +1717,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
                   // Clear error when user starts typing
                   if (value) setNdcConfirmationError('');
                 }}
-                placeholder="150"
+                placeholder="###"
                 className="w-full p-3 pl-12 rounded-lg bg-black/50 border border-purple-400/30 text-purple-200 font-mono text-sm placeholder-purple-500 focus:border-purple-400 focus:outline-none focus:ring-2 focus:ring-purple-400/20"
                 autoFocus
               />
@@ -1715,6 +1758,36 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
                   }`}
               >
                 {isConfirmingNdc ? '⏳ Processing...' : '❌ Cancel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reset Confirmation Dialog */}
+      {showResetConfirmation && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-gradient-to-br from-slate-800 to-slate-900 border border-red-400/50 p-6 rounded-lg max-w-md w-full shadow-xl">
+            <h3 className="font-mono text-lg font-bold mb-4 text-red-300">
+              🔥 Confirm Reset 🔥
+            </h3>
+            <p className="font-mono text-sm text-slate-300 mb-6">
+              Are you sure you want to reset all assignments? A final PDF report will be generated before all data is cleared.
+              <br />
+              <strong className="text-red-400">This action cannot be undone.</strong>
+            </p>
+            <div className="flex gap-4">
+              <button
+                onClick={proceedWithReset}
+                className="flex-1 px-4 py-2 font-mono text-sm border transition-all duration-200 bg-gradient-to-r from-red-500 to-orange-500 text-white border-red-400 hover:from-red-600 hover:to-orange-600 hover:shadow-lg transform hover:scale-105"
+              >
+                Confirm & Reset
+              </button>
+              <button
+                onClick={() => setShowResetConfirmation(false)}
+                className="flex-1 px-4 py-2 font-mono text-sm border transition-all duration-200 bg-slate-600/50 text-slate-200 border-slate-500 hover:bg-slate-500/50 hover:text-white"
+              >
+                Cancel
               </button>
             </div>
           </div>
