@@ -37,10 +37,11 @@ const getEnvConfig = () => {
 
   // Fallback to environment detection
   if (isProduction) {
+    // In Docker/Nginx setup, the API is served from the same origin
     return {
-      API_BASE_URL: "https://your-production-domain.com/api",
-      WEBSOCKET_URL: "wss://your-production-domain.com:8080",
-      SSE_URL: "https://your-production-domain.com/api/updates"
+      API_BASE_URL: "/api",
+      WEBSOCKET_URL: `ws://${window.location.host}/ws`,
+      SSE_URL: "/api/updates"
     };
   }
 
