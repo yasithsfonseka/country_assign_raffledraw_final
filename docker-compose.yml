@@ -14,6 +14,7 @@ services:
       - ./public/countries.txt:/app/public/countries.txt
       - ./public/operators.txt:/app/public/operators.txt
       - ./public/robots.txt:/app/public/robots.txt
+      - ./public/officers.json:/app/public/officers.json
     environment:
       - PORT=3000
       - HOST=0.0.0.0

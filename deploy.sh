@@ -19,6 +19,7 @@ mkdir -p public
 if [ ! -f public/countries.txt ]; then touch public/countries.txt; fi
 if [ ! -f public/operators.txt ]; then touch public/operators.txt; fi
 if [ ! -f public/robots.txt ]; then touch public/robots.txt; fi
+if [ ! -f public/officers.json ]; then echo "[]" > public/officers.json; fi
 
 # 2. Build the application
 echo "🏗️ Building Docker containers..."
