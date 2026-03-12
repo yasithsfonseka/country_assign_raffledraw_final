@@ -854,10 +854,123 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
     });
   }, [isShuffling, assignments, countries, selectionStartTime, countryLimits, operators, autoSaveFiles, syncRef]);
 
+  const generateFullReportPdf = useCallback(() => {
+    try {
+      console.log('📄 Generating Full PDF Report...');
+
+      const assignedOperators = Object.entries(assignments).filter(([, assignment]) => assignment && assignment.country);
+      const unassignedOperators = operators.map((op, i) => ({ id: i + 1, name: op })).filter(op => !assignments[op.id]?.country);
+      const countryStats = getCountryStatistics(assignments, operators.length);
+
+      const reportHtml = `
+        <div style="font-family: Arial, sans-serif; padding: 25px; max-width: 800px; margin: auto;">
+          <style>
+            body { font-family: Arial, sans-serif; }
+            h1, h2, h3 { color: #333; }
+            table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+            th { background-color: #f2f2f2; }
+            .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #8b5cf6; padding-bottom: 10px; }
+            .header h1 { color: #8b5cf6; margin: 0; }
+            .summary-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-bottom: 30px; text-align: center;}
+            .summary-box { padding: 15px; border: 1px solid #ddd; border-radius: 8px; background-color: #f9f9f9; }
+            .summary-box h3 { margin: 0 0 5px 0; font-size: 16px; color: #6b21a8; }
+            .summary-box p { font-size: 20px; font-weight: bold; margin: 0; }
+            .section-title { color: #7c3aed; border-bottom: 1px solid #eee; padding-bottom: 5px; margin-top: 30px; margin-bottom: 15px; }
+          </style>
+          
+          <div class="header">
+            <h1>Country Assignment Final Report</h1>
+            <p>Generated on: ${new Date().toLocaleString()}</p>
+          </div>
+  
+          <div class="summary-grid">
+            <div class="summary-box">
+              <h3>Total Operators</h3>
+              <p>${operators.length}</p>
+            </div>
+            <div class="summary-box">
+              <h3>Assigned</h3>
+              <p>${assignedOperators.length}</p>
+            </div>
+            <div class="summary-box">
+              <h3>Unassigned</h3>
+              <p>${unassignedOperators.length}</p>
+            </div>
+          </div>
+  
+          <h2 class="section-title">Country Statistics</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Country</th>
+                <th>Assigned Count</th>
+                <th>Limit</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${Object.entries(countryStats).map(([country, count]) => `
+                <tr>
+                  <td>${country}</td>
+                  <td>${count}</td>
+                  <td>${countryLimits[country] || 'N/A'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+  
+          <h2 class="section-title">Detailed Assignments</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Operator ID</th>
+                <th>Operator Name</th>
+                <th>Assigned Country</th>
+                <th>Assigned At</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${assignedOperators.map(([id, assignment]) => `
+                <tr>
+                  <td>${id}</td>
+                  <td>${operators[parseInt(id) - 1]}</td>
+                  <td>${assignment.country}</td>
+                  <td>${assignment.selectedAt ? new Date(assignment.selectedAt).toLocaleString() : 'N/A'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      const printWindow = window.open('', '_blank');
+      if (printWindow) {
+        printWindow.document.write(`
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <title>Country Assignment - Final Report</title>
+          </head>
+          <body>${reportHtml}</body>
+          </html>
+        `);
+        printWindow.document.close();
+        setTimeout(() => {
+          printWindow.print();
+          printWindow.close();
+        }, 500);
+      } else {
+        alert('Please allow pop-ups for this site to generate the report.');
+      }
+    } catch (error) {
+      console.error('❌ Error generating full report PDF:', error);
+      alert('Failed to generate PDF report.');
+    }
+  }, [assignments, operators, countryLimits]);
+
   const handleReset = useCallback(async () => {
-    // Save all data to notepad before resetting
-    await saveOperatorStatusToNotepad(assignments, operators, autoSaveFiles);
-    await saveOperatorDetailsToNotepad(assignments, operators, operatorNames);
+    // Generate and download the full PDF report before resetting
+    generateFullReportPdf();
 
     const emptyAssignments: Assignments = {};
     for (let i = 1; i <= operators.length; i++) {
@@ -884,7 +997,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
     }
 
     console.log('🔄 All assignments reset');
-  }, [assignments, operators, operatorNames, autoSaveFiles, syncRef]);
+  }, [assignments, operators, operatorNames, generateFullReportPdf, syncRef]);
 
   // Function to generate PDF for selected user
   const generateUserPdf = useCallback((userId: number, assignment: Assignment) => {
@@ -1580,8 +1693,8 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
                 onClick={handleNdcConfirmation}
                 disabled={isConfirmingNdc}
                 className={`flex-1 px-4 py-2 font-mono text-sm border transition-all duration-200 ${isConfirmingNdc
-                    ? 'bg-gray-600 text-gray-300 border-gray-500 cursor-not-allowed'
-                    : 'bg-gradient-to-r from-green-500 to-emerald-500 text-white border-green-400 hover:from-green-600 hover:to-emerald-600 hover:shadow-lg transform hover:scale-105'
+                  ? 'bg-gray-600 text-gray-300 border-gray-500 cursor-not-allowed'
+                  : 'bg-gradient-to-r from-green-500 to-emerald-500 text-white border-green-400 hover:from-green-600 hover:to-emerald-600 hover:shadow-lg transform hover:scale-105'
                   }`}
               >
                 {isConfirmingNdc ? (
@@ -1597,8 +1710,8 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
                 onClick={handleNdcConfirmationCancel}
                 disabled={isConfirmingNdc}
                 className={`flex-1 px-4 py-2 font-mono text-sm border transition-all duration-200 ${isConfirmingNdc
-                    ? 'bg-gray-600 text-gray-300 border-gray-500 cursor-not-allowed'
-                    : 'bg-gradient-to-r from-red-500 to-pink-500 text-white border-red-400 hover:from-red-600 hover:to-pink-600 hover:shadow-lg transform hover:scale-105'
+                  ? 'bg-gray-600 text-gray-300 border-gray-500 cursor-not-allowed'
+                  : 'bg-gradient-to-r from-red-500 to-pink-500 text-white border-red-400 hover:from-red-600 hover:to-pink-600 hover:shadow-lg transform hover:scale-105'
                   }`}
               >
                 {isConfirmingNdc ? '⏳ Processing...' : '❌ Cancel'}

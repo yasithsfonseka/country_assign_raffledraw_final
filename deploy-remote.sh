@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # Configuration variables
-LOCAL_IMAGE="country-shuffle"
-REMOTE_IMAGE="country-shuffle"
+LOCAL_IMAGE="country-shuffle-test"
+REMOTE_IMAGE="country-shuffle-test"
 REMOTE_SERVER="202.124.168.157" # Updated to your server IP
 REMOTE_USER="noble"             # Updated to your username
 TAG="latest"
@@ -25,12 +25,12 @@ check_error "Failed to build Docker image locally"
 
 # Save the current image to a tar file
 echo "💾 Saving Docker image to tar file..."
-docker save ${LOCAL_IMAGE}:${TAG} > image.tar
+docker save ${LOCAL_IMAGE}:${TAG} > image-test.tar
 check_error "Failed to save Docker image"
 
 # Copy the tar file to remote server
 echo "📤 Copying image to remote server (${REMOTE_SERVER})..."
-scp image.tar ${REMOTE_USER}@${REMOTE_SERVER}:~/
+scp image-test.tar ${REMOTE_USER}@${REMOTE_SERVER}:~/
 check_error "Failed to copy image to remote server"
 
 # Load and run the image on remote server
@@ -38,7 +38,7 @@ echo "🚀 Loading and running image on remote server..."
 ssh ${REMOTE_USER}@${REMOTE_SERVER} << EOF
     # Load the image using sudo
     echo "📦 Loading Docker image as root..."
-    sudo docker load < ~/image.tar
+    sudo docker load < ~/image-test.tar
     
     # Stop and remove existing container if it exists
     echo "🛑 Stopping existing container '${REMOTE_IMAGE}'..."
@@ -69,13 +69,13 @@ ssh ${REMOTE_USER}@${REMOTE_SERVER} << EOF
     sudo docker ps | grep ${REMOTE_IMAGE}
     
     # Cleanup remote tar
-    rm ~/image.tar
+    rm ~/image-test.tar
 EOF
 check_error "Failed to execute commands on remote server"
 
 # Cleanup local tar file
 echo "🧹 Cleaning up local files..."
-rm image.tar
+rm image-test.tar
 
 echo "✅ Deployment completed successfully!"
 echo "🌐 You can access your application at: http://${REMOTE_SERVER}:${HOST_PORT}"
