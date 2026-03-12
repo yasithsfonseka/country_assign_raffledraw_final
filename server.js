@@ -12,7 +12,17 @@ const PORT = 3000;
 
 // Middleware
 app.use(cors({
-  origin: ['http://localhost:8080', 'http://10.7.113.137:8080', 'http://10.7.113.137:8081', 'http://localhost:5173', 'http://10.7.113.137:5173', 'http://localhost:8082', 'http://10.7.113.137:8082', 'http://192.168.137.1:8082', 'http://172.18.0.1:8082'],
+  origin: [
+    'http://localhost:8080',
+    'http://localhost',
+    'http://10.7.113.137:8080',
+    'http://10.7.113.137:8081',
+    'http://localhost:5173',
+    'http://10.7.113.137:5173',
+    'http://localhost:8082',
+    'http://10.7.113.137:8082',
+    'http://192.168.137.1:8082',
+    'http://172.18.0.1:8082'],
   credentials: true
 }));
 app.use(express.json());
@@ -57,7 +67,7 @@ app.get('/api/countries-limits', (req, res) => {
       const countriesText = fs.readFileSync(countriesFile, 'utf8');
       const countryLines = countriesText.split('\n').map(s => s.trim()).filter(Boolean);
       const limits = {};
-      
+
       countryLines.forEach(line => {
         const parts = line.split(':');
         if (parts.length === 2) {
@@ -68,7 +78,7 @@ app.get('/api/countries-limits', (req, res) => {
           }
         }
       });
-      
+
       serverData.countryLimits = limits;
       console.log('🌍 Loaded country limits from file:', limits);
       res.json({ success: true, limits });
@@ -86,7 +96,7 @@ app.get('/api/updates', (req, res) => {
   // Set CORS headers for SSE
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Cache-Control');
-  
+
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',
@@ -128,7 +138,7 @@ function broadcastToClients(data) {
       connectedClients.delete(client);
     }
   });
-  
+
   // Special handling for reset events
   if (data.reset) {
     console.log(`🔄 RESET broadcasted to ${connectedClients.size} clients - all assignments cleared`);
@@ -141,22 +151,22 @@ function broadcastToClients(data) {
 app.post('/api/save', (req, res) => {
   try {
     const { assignments, countryLimits } = req.body;
-    
+
     // Update server data
     if (assignments) serverData.assignments = { ...serverData.assignments, ...assignments };
     if (countryLimits) serverData.countryLimits = { ...serverData.countryLimits, ...countryLimits };
     serverData.lastUpdated = Date.now();
-    
-    console.log('💾 Data saved to server:', { 
+
+    console.log('💾 Data saved to server:', {
       assignmentsCount: Object.keys(serverData.assignments).length,
-      countryLimitsCount: Object.keys(serverData.countryLimits).length 
+      countryLimitsCount: Object.keys(serverData.countryLimits).length
     });
-    
+
     // Broadcast to all connected clients
     broadcastToClients({ assignments: serverData.assignments, countryLimits: serverData.countryLimits });
-    
-    res.json({ 
-      success: true, 
+
+    res.json({
+      success: true,
       timestamp: serverData.lastUpdated,
       message: 'Data saved successfully'
     });
@@ -193,16 +203,16 @@ app.get('/api/assignments', (req, res) => {
 app.post('/api/broadcast', (req, res) => {
   try {
     const { assignments, countryLimits } = req.body;
-    
+
     // Update server data
     if (assignments) serverData.assignments = { ...serverData.assignments, ...assignments };
     if (countryLimits) serverData.countryLimits = { ...serverData.countryLimits, ...countryLimits };
     serverData.lastUpdated = Date.now();
-    
+
     console.log('📡 Broadcast received and saved');
-    
-    res.json({ 
-      success: true, 
+
+    res.json({
+      success: true,
       timestamp: serverData.lastUpdated,
       message: 'Broadcast received successfully'
     });
@@ -214,8 +224,8 @@ app.post('/api/broadcast', (req, res) => {
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
-  res.json({ 
-    status: 'healthy', 
+  res.json({
+    status: 'healthy',
     timestamp: Date.now(),
     data: {
       assignmentsCount: Object.keys(serverData.assignments).length,
@@ -227,6 +237,20 @@ app.get('/api/health', (req, res) => {
 
 // Serve static files (for development)
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Serve production frontend if it exists
+const distPath = path.join(__dirname, 'dist');
+if (fs.existsSync(distPath)) {
+  console.log('📦 Serving production frontend from /dist');
+  app.use(express.static(distPath));
+
+  // SPA routing: send index.html for non-API routes
+  app.get('*', (req, res) => {
+    if (!req.path.startsWith('/api')) {
+      res.sendFile(path.join(distPath, 'index.html'));
+    }
+  });
+}
 
 // Start server
 const SERVER_PORT = process.env.PORT || PORT; // Use existing PORT or environment variable
@@ -252,7 +276,7 @@ app.listen(SERVER_PORT, HOST, () => {
 // Graceful shutdown
 process.on('SIGINT', () => {
   console.log('\n🛑 Shutting down server...');
-  
+
   // Save final data
   try {
     fs.writeFileSync(dataFile, JSON.stringify(serverData, null, 2));
@@ -260,6 +284,6 @@ process.on('SIGINT', () => {
   } catch (error) {
     console.error('❌ Error saving final data:', error);
   }
-  
+
   process.exit(0);
 });

@@ -1,58 +1,36 @@
-# Multi-stage build for Country Assignment System
-FROM node:18-alpine AS base
-
-# Install dependencies only when needed
-FROM base AS deps
-# Check https://github.com/nodejs/docker-node/tree/b4117f9333da4138b03a546ec926ef50a31506c3#nodealpine to understand why libc6-compat might be needed.
-RUN apk add --no-cache libc6-compat
+# Multi-stage build for frontend and backend
+# Stage 1: Build the frontend
+FROM node:18-alpine AS build-stage
 WORKDIR /app
-
-# Copy package files
-COPY package.json package-lock.json* ./
-RUN npm ci --only=production
-
-# Build the application
-FROM base AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+COPY package*.json ./
+RUN npm install
 COPY . .
-
-# Build frontend
 RUN npm run build
 
-# Production image
-FROM node:18-alpine AS runner
+# Stage 2: Production environment
+FROM node:18-alpine AS production-stage
 WORKDIR /app
 
-ENV NODE_ENV=production
-
-# Create non-root user
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
-
-# Copy built frontend
-COPY --from=builder --chown=nextjs:nodejs /app/dist ./dist
+# Install production dependencies only
+COPY package*.json ./
+RUN npm ci --only=production
 
 # Copy server files
-COPY --from=builder --chown=nextjs:nodejs /app/server.js ./server.js
-COPY --from=builder --chown=nextjs:nodejs /app/package.json ./package.json
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
+COPY server.js ./
+COPY --from=build-stage /app/dist ./dist
+COPY --from=build-stage /app/public ./public
 
-# Copy public files
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+# Create empty server-data.json if it doesn't exist
+# This will be mounted as a volume in docker-compose for persistence
+RUN echo "{}" > server-data.json
 
-# Create data directory for server storage
-RUN mkdir -p /app/data && chown nextjs:nodejs /app/data
-
-# Switch to non-root user
-USER nextjs
-
-# Expose port
+# Expose the server port
 EXPOSE 3000
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD node -e "require('http').get('http://localhost:3000/api/health', (res) => { process.exit(res.statusCode === 200 ? 0 : 1) }).on('error', () => process.exit(1))"
+# Environment variables
+ENV PORT=3000
+ENV HOST=0.0.0.0
+ENV NODE_ENV=production
 
-# Start the application
+# Start the server
 CMD ["node", "server.js"]
