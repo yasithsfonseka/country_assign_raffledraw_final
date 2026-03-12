@@ -1,0 +1,18 @@
+services:
+  um-frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports:
+      - "7700:7700"
+    env_file:
+      - .env.development
+    volumes:
+      - ./src:/app/src
+      - ./public:/app/public
+      - ./index.html:/app/index.html
+      - ./vite.config.ts:/app/vite.config.ts
+    environment:
+      - NODE_ENV=development
+      - VITE_API_URL=http://10.10.220.15:7200
+    restart: unless-stopped

@@ -13,16 +13,20 @@ const PORT = 3000;
 // Middleware
 app.use(cors({
   origin: [
-    'http://localhost:8080',
+    'http://localhost:3000',
+    'http://localhost:5173',
+    'http://10.10.220.15:5000',
+    'http://10.10.220.15:3001',
+    'http://10.10.220.15:3000',
+    'http://10.10.220.15',
     'http://localhost',
     'http://10.7.113.137:8080',
     'http://10.7.113.137:8081',
-    'http://localhost:5173',
     'http://10.7.113.137:5173',
-    'http://localhost:8082',
     'http://10.7.113.137:8082',
     'http://192.168.137.1:8082',
-    'http://172.18.0.1:8082'],
+    'http://172.18.0.1:8082'
+  ],
   credentials: true
 }));
 app.use(express.json());
