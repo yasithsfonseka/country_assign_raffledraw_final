@@ -47,13 +47,13 @@ const getEnvConfig = () => {
 
   // Default development (current setup)
   // Detect if we're running on localhost vs netwo
-    // Running on network - use same host as frontend but different port
-      const currentHost = window.location.hostname;
-      return {
-        API_BASE_URL: `http://${currentHost}:3000/api`,
-        WEBSOCKET_URL: `ws://${currentHost}:3000`,
-        SSE_URL: `http://${currentHost}:3000/api/updates`
-      };
+  // Running on network - use same host as frontend but different port
+  const currentHost = window.location.hostname;
+  return {
+    API_BASE_URL: `http://${currentHost}:3000/api`,
+    WEBSOCKET_URL: `ws://${currentHost}:3000`,
+    SSE_URL: `http://${currentHost}:3000/api/updates`
+  };
 };
 
 const config = getEnvConfig();
@@ -246,10 +246,10 @@ class RealTimeSync {
     console.log(' Attempting to connect to SSE:', this.SSE_URL);
     console.log(' Current environment:', import.meta.env.MODE);
     console.log(' Full URL config:', { API_BASE_URL, WEBSOCKET_URL, SSE_URL });
-    
+
     try {
       this.eventSource = new EventSource(this.SSE_URL);
-      
+
       this.eventSource.onopen = () => {
         console.log('✅ SSE connection established');
         this.onStatusChange('🟢 Connected');
@@ -325,9 +325,9 @@ class RealTimeSync {
 
 // Pre-assigned NDC to Country mappings
 const PRE_ASSIGNED_NDCS: { [ndc: string]: string } = {
-  "NDC-150": "Indonesia",
-  "NDC-183": "Indonesia",
-  "NDC-184": "India",
+  // "NDC-150": "Indonesia",
+  // "NDC-183": "Indonesia",
+  // "NDC-184": "India",
   // Add more pre-assigned mappings here
   // "NDC-151": "Pakistan",
   // "NDC-152": "India",
@@ -745,20 +745,20 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
 
   const handleNdcConfirmation = useCallback(async () => {
     if (!pendingUserId || isConfirmingNdc) return;
-    
+
     const expectedNdc = operators[pendingUserId - 1];
     const expectedNumber = expectedNdc.replace('NDC-', '');
-    
+
     if (ndcConfirmationInput.trim() === expectedNumber) {
       // Start loading state
       setIsConfirmingNdc(true);
-      
+
       // Simulate processing time (2 seconds)
       await new Promise(resolve => setTimeout(resolve, 2000));
-      
+
       // Proceed with assignment
       proceedWithAssignment(pendingUserId);
-      
+
       // Close dialog and reset states
       setShowNdcConfirmation(false);
       setNdcConfirmationInput('');
@@ -786,7 +786,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
     setSelectedUser(userId);
     if (isLocked(assignments[userId])) return;
     if (countries.length === 0) return;
-    
+
     // Start selection timer if this is the first selection
     if (!selectionStartTime) {
       const now = Date.now();
@@ -890,7 +890,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
   const generateUserPdf = useCallback((userId: number, assignment: Assignment) => {
     try {
       console.log('📄 Generating PDF for user:', userId);
-      
+
       // Create PDF content using jsPDF-like approach (using browser print for now)
       const operatorName = operators[userId - 1];
       const country = assignment.country;
@@ -898,7 +898,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
       const lockedAt = assignment.lockedAt ? new Date(assignment.lockedAt).toLocaleString() : 'N/A';
       const status = isLocked(assignment) ? '🔒 LOCKED' : '🎉 AVAILABLE';
       const timeRemaining = isLocked(assignment) ? formatRemaining(remainingMs(assignment)) : 'N/A';
-      
+
       // Create HTML content for PDF
       const pdfContent = `
         <div style="font-family: monospace; padding: 20px; max-width: 600px; margin: 0 auto;">
@@ -952,7 +952,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
           </div>
         </div>
       `;
-      
+
       // Create a new window and print
       const printWindow = window.open('', '_blank');
       if (printWindow) {
@@ -974,13 +974,13 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
           </html>
         `);
         printWindow.document.close();
-        
+
         // Wait for content to load, then print
         setTimeout(() => {
           printWindow.print();
           printWindow.close();
         }, 500);
-        
+
         console.log('✅ PDF generation initiated for user:', userId);
       } else {
         console.error('❌ Failed to open print window');
@@ -997,7 +997,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
     setSelectedUser(userId);
     if (isLocked(assignments[userId])) return;
     if (countries.length === 0) return;
-    
+
     // Show NDC confirmation dialog
     setPendingUserId(userId);
     setShowNdcConfirmation(true);
@@ -1566,7 +1566,7 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
                 autoFocus
               />
             </div>
-            
+
             {/* Error Message */}
             {ndcConfirmationError && (
               <div className="mt-3 p-3 bg-red-900/30 border border-red-400/50 rounded-lg backdrop-blur-sm">
@@ -1579,11 +1579,10 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
               <button
                 onClick={handleNdcConfirmation}
                 disabled={isConfirmingNdc}
-                className={`flex-1 px-4 py-2 font-mono text-sm border transition-all duration-200 ${
-                  isConfirmingNdc
+                className={`flex-1 px-4 py-2 font-mono text-sm border transition-all duration-200 ${isConfirmingNdc
                     ? 'bg-gray-600 text-gray-300 border-gray-500 cursor-not-allowed'
                     : 'bg-gradient-to-r from-green-500 to-emerald-500 text-white border-green-400 hover:from-green-600 hover:to-emerald-600 hover:shadow-lg transform hover:scale-105'
-                }`}
+                  }`}
               >
                 {isConfirmingNdc ? (
                   <span className="flex items-center justify-center gap-2">
@@ -1597,11 +1596,10 @@ Locked Operators: ${Object.values(assignments).filter(a => isLocked(a)).length}
               <button
                 onClick={handleNdcConfirmationCancel}
                 disabled={isConfirmingNdc}
-                className={`flex-1 px-4 py-2 font-mono text-sm border transition-all duration-200 ${
-                  isConfirmingNdc
+                className={`flex-1 px-4 py-2 font-mono text-sm border transition-all duration-200 ${isConfirmingNdc
                     ? 'bg-gray-600 text-gray-300 border-gray-500 cursor-not-allowed'
                     : 'bg-gradient-to-r from-red-500 to-pink-500 text-white border-red-400 hover:from-red-600 hover:to-pink-600 hover:shadow-lg transform hover:scale-105'
-                }`}
+                  }`}
               >
                 {isConfirmingNdc ? '⏳ Processing...' : '❌ Cancel'}
               </button>
