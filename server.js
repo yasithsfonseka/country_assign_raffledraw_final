@@ -51,14 +51,20 @@ if (fs.existsSync(dataFile)) {
   }
 }
 
-// Save data to file periodically
-setInterval(() => {
+// Safe async file writing function
+async function saveServerDataToFile() {
   try {
-    fs.writeFileSync(dataFile, JSON.stringify(serverData, null, 2));
-    console.log('💾 Server data saved to file');
+    const tempFile = `${dataFile}.tmp`;
+    await fs.promises.writeFile(tempFile, JSON.stringify(serverData, null, 2));
+    await fs.promises.rename(tempFile, dataFile);
   } catch (error) {
     console.error('❌ Error saving server data:', error);
   }
+}
+
+// Save data to file periodically as a fallback
+setInterval(() => {
+  saveServerDataToFile();
 }, 10000); // Save every 10 seconds
 
 // Store all connected clients for real-time updates
@@ -170,6 +176,9 @@ app.post('/api/save', (req, res) => {
     // Broadcast to all connected clients
     broadcastToClients({ assignments: serverData.assignments, countryLimits: serverData.countryLimits });
 
+    // Save reliably to file immediately
+    saveServerDataToFile();
+
     res.json({
       success: true,
       timestamp: serverData.lastUpdated,
@@ -205,6 +214,63 @@ app.get('/api/assignments', (req, res) => {
   }
 });
 
+// Reset all data endpoint
+app.get('/api/reset', (req, res) => {
+  try {
+    console.log('🔥 Reset requested via URL');
+    
+    // Clear assignments
+    serverData.assignments = {};
+    serverData.lastUpdated = Date.now();
+    
+    // Reload country limits from file
+    try {
+      const countriesFile = path.join(__dirname, 'public', 'countries.txt');
+      if (fs.existsSync(countriesFile)) {
+        const countriesText = fs.readFileSync(countriesFile, 'utf8');
+        const countryLines = countriesText.split('\n').map(s => s.trim()).filter(Boolean);
+        const limits = {};
+
+        countryLines.forEach(line => {
+          const parts = line.split(':');
+          if (parts.length === 2) {
+            const country = parts[0].trim();
+            const limit = parseInt(parts[1].trim());
+            if (country && !isNaN(limit)) {
+              limits[country] = limit;
+            }
+          }
+        });
+        serverData.countryLimits = limits;
+        console.log('🌍 Reloaded country limits during reset');
+      }
+    } catch (e) {
+      console.error('⚠️ Error reloading limits during reset:', e);
+    }
+
+    // Save to file immediately
+    saveServerDataToFile();
+    
+    // Broadcast reset to all connected clients
+    broadcastToClients({ 
+      reset: true, 
+      assignments: {}, 
+      countryLimits: serverData.countryLimits 
+    });
+    
+    console.log('✅ All data reset successfully via URL');
+    
+    res.json({
+      success: true,
+      message: 'All assignments have been reset and country limits reloaded.',
+      timestamp: serverData.lastUpdated
+    });
+  } catch (error) {
+    console.error('❌ Error during reset:', error);
+    res.status(500).json({ success: false, error: 'Failed to reset data' });
+  }
+});
+
 app.post('/api/broadcast', (req, res) => {
   try {
     const { assignments, countryLimits } = req.body;
@@ -213,6 +279,9 @@ app.post('/api/broadcast', (req, res) => {
     if (assignments) serverData.assignments = { ...serverData.assignments, ...assignments };
     if (countryLimits) serverData.countryLimits = { ...serverData.countryLimits, ...countryLimits };
     serverData.lastUpdated = Date.now();
+
+    // Save to file immediately
+    saveServerDataToFile();
 
     console.log('📡 Broadcast received and saved');
 
