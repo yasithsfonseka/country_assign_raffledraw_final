@@ -22,7 +22,7 @@ const isProduction = import.meta.env.PROD;
 
 // Auto-detect current environment
 const getEnvConfig = () => {
-  // Check for environment variables first
+  // Check for environment variables first (highest priority)
   const envApiUrl = import.meta.env.VITE_API_BASE_URL;
   const envWsUrl = import.meta.env.VITE_WEBSOCKET_URL;
   const envSseUrl = import.meta.env.VITE_SSE_URL;
@@ -35,24 +35,13 @@ const getEnvConfig = () => {
     };
   }
 
-  // Fallback to environment detection
-  if (isProduction) {
-    // In Docker/Nginx setup, the API is served from the same origin
-    return {
-      API_BASE_URL: "/api",
-      WEBSOCKET_URL: `ws://${window.location.host}/ws`,
-      SSE_URL: "/api/updates"
-    };
-  }
-
-  // Default development (current setup)
-  // Detect if we're running on localhost vs netwo
-  // Running on network - use same host as frontend but different port
-  const currentHost = window.location.hostname;
+  // Always use relative paths — works in both dev (Vite proxy) and production (Nginx/Express)
+  // In dev: Vite proxies /api → http://localhost:3000/api
+  // In prod: Nginx or Express serves /api directly
   return {
-    API_BASE_URL: `http://${currentHost}:3000/api`,
-    WEBSOCKET_URL: `ws://${currentHost}:3000`,
-    SSE_URL: `http://${currentHost}:3000/api/updates`
+    API_BASE_URL: '/api',
+    WEBSOCKET_URL: `ws://${window.location.host}/ws`,
+    SSE_URL: '/api/updates'
   };
 };
 
@@ -191,14 +180,20 @@ async function loadOperatorStatusFromNotepad(): Promise<Assignments | null> {
   }
 }
 
-async function saveToServer(assignments: Assignments, countryLimits: { [country: string]: number }, fullAssignments?: Assignments): Promise<void> {
+async function saveToServer(
+  assignments: Assignments,
+  countryLimits: { [country: string]: number },
+  fullAssignments?: Assignments,
+  reset?: boolean
+): Promise<void> {
   try {
     const response = await fetch(`${API_BASE_URL}/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        assignments, // Sends only the change if from assignment click
+        assignments,
         countryLimits,
+        reset: reset ?? false, // Forward the reset flag so server can broadcast it
         timestamp: Date.now()
       })
     });
@@ -292,6 +287,9 @@ class RealTimeSync {
         console.error('❌ SSE connection error:', error);
         console.log('🔌 SSE failed, falling back to polling');
         this.onStatusChange('🟡 Polling');
+        // Close the dead connection before starting polling to avoid conflicts
+        this.eventSource?.close();
+        this.eventSource = null;
         this.startFallbackPolling();
       };
 
@@ -317,10 +315,13 @@ class RealTimeSync {
   }
 
   broadcast(data: any) {
-    // Save to server when broadcasting
-    if (data.assignments || data.countryLimits) {
-      saveToServer(data.assignments || {}, data.countryLimits || {}, data.fullAssignments);
-    }
+    // Save to server — always includes all fields so the server can broadcast correctly
+    saveToServer(
+      data.assignments || {},
+      data.countryLimits || {},
+      data.fullAssignments,
+      data.reset ?? false
+    );
 
     console.log('📡 Broadcasting changes to server');
   }
@@ -337,9 +338,9 @@ class RealTimeSync {
 
 // Pre-assigned NDC to Country mappings
 const PRE_ASSIGNED_NDCS: { [ndc: string]: string } = {
-  // "NDC-150": "Indonesia",
-  // "NDC-183": "Indonesia",
-  // "NDC-184": "India",
+  "NDC-150": "Indonesia",
+  "NDC-183": "Indonesia",
+  "NDC-184": "India",
 };
 
 export default function CountryAssignment() {
@@ -373,7 +374,7 @@ export default function CountryAssignment() {
   const [ndcConfirmationInput, setNdcConfirmationInput] = useState<string>('');
   const [ndcConfirmationError, setNdcConfirmationError] = useState<string>('');
   const [isConfirmingNdc, setIsConfirmingNdc] = useState<boolean>(false);
-  const [showResetConfirmation, setShowResetConfirmation] = useState(false);
+
   const shuffleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncRef = useRef<RealTimeSync | null>(null);
 
@@ -430,14 +431,7 @@ export default function CountryAssignment() {
   }
 
   // Check if all operators are locked
-  function getAllOperatorsLocked(assignments: Assignments, operatorCount: number): boolean {
-    for (let i = 1; i <= operatorCount; i++) {
-      if (!isLocked(assignments[i])) {
-        return false;
-      }
-    }
-    return true;
-  }
+
 
   // Functions to save operator status and details to notepad files
   async function saveOperatorStatusToNotepad(assignments: Assignments, operators: string[], autoSave: boolean = true): Promise<void> {
@@ -692,8 +686,10 @@ Locked Officers: ${Object.values(assignments).filter(a => isLocked(a)).length}
         setCountdownRemaining(remaining);
 
         if (remaining === 0) {
-          // Time expired, reset selection
-          handleReset();
+          // Time expired — reset is done via /api/reset URL only
+          setSelectionStartTime(null);
+          setCountdownRemaining(0);
+          clearSelectionStartTime();
         }
       }
     }, 1000);
@@ -1003,41 +999,7 @@ Locked Officers: ${Object.values(assignments).filter(a => isLocked(a)).length}
       alert('Failed to generate PDF report.');
     }
   }, [assignments, operators, countryLimits, officerDetails]);
-  const proceedWithReset = useCallback(async () => {
-    // Generate and download the full PDF report before resetting
-    generateFullReportPdf();
 
-    const emptyAssignments: Assignments = {};
-    for (let i = 1; i <= operators.length; i++) {
-      emptyAssignments[i] = { country: "", lockedAt: null, selectedAt: null };
-    }
-
-    // Update local state
-    setAssignments(emptyAssignments);
-    saveAssignments(emptyAssignments);
-    setSelectedUser(null);
-    setShowSummary(false);
-    setSelectionStartTime(null);
-    setCountdownRemaining(0);
-    clearSelectionStartTime();
-
-    // Reset operator names
-    const emptyNames: { [key: number]: string } = {};
-    setOperatorNames(emptyNames);
-    saveOperatorNames(emptyNames);
-
-    // Broadcast reset to all connected users
-    if (syncRef.current) {
-      syncRef.current.broadcast({ reset: true, assignments: emptyAssignments });
-    }
-
-    console.log('🔄 All assignments reset');
-    setShowResetConfirmation(false); // Close the dialog
-  }, [assignments, operators, operatorNames, generateFullReportPdf, syncRef]);
-
-  const handleReset = useCallback(() => {
-    setShowResetConfirmation(true);
-  }, []);
 
   // Function to generate PDF for selected user
   const generateUserPdf = useCallback((userId: number, assignment: Assignment) => {
@@ -1251,13 +1213,7 @@ Locked Officers: ${Object.values(assignments).filter(a => isLocked(a)).length}
     setEditingLimits(false);
   }, []);
 
-  const handleClearAllAssignments = useCallback(() => {
-    const emptyAssignments: Assignments = {};
-    setAssignments(emptyAssignments);
-    saveAssignments(emptyAssignments);
-    setSelectedUser(null);
-    setShowSummary(false);
-  }, []);
+
 
   const selectedAssignment = selectedUser !== null ? assignments[selectedUser] : undefined;
   const locked = isLocked(selectedAssignment);
@@ -1314,15 +1270,7 @@ Locked Officers: ${Object.values(assignments).filter(a => isLocked(a)).length}
               </div>
             )}
 
-            {/* Reset Button */}
-            {getAllOperatorsLocked(assignments, operators.length) && (
-              <button
-                onClick={handleReset}
-                className="px-2 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-red-500 to-orange-500 text-white font-mono text-[10px] sm:text-sm border border-red-400 hover:from-red-600 to-orange-600 hover:shadow-lg transform hover:scale-105 transition-all duration-200 whitespace-nowrap"
-              >
-                Reset All
-              </button>
-            )}
+
           </div>
         </div>
       </header>
@@ -1809,35 +1757,7 @@ Locked Officers: ${Object.values(assignments).filter(a => isLocked(a)).length}
         </div>
       )}
 
-      {/* Reset Confirmation Dialog */}
-      {showResetConfirmation && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-gradient-to-br from-slate-800 to-slate-900 border border-red-400/50 p-6 rounded-lg max-w-md w-full shadow-xl">
-            <h3 className="font-mono text-lg font-bold mb-4 text-red-300">
-              🔥 Confirm Reset 🔥
-            </h3>
-            <p className="font-mono text-sm text-slate-300 mb-6">
-              Are you sure you want to reset all assignments? A final PDF report will be generated before all data is cleared.
-              <br />
-              <strong className="text-red-400">This action cannot be undone.</strong>
-            </p>
-            <div className="flex gap-4">
-              <button
-                onClick={proceedWithReset}
-                className="flex-1 px-4 py-2 font-mono text-sm border transition-all duration-200 bg-gradient-to-r from-red-500 to-orange-500 text-white border-red-400 hover:from-red-600 hover:to-orange-600 hover:shadow-lg transform hover:scale-105"
-              >
-                Confirm & Reset
-              </button>
-              <button
-                onClick={() => setShowResetConfirmation(false)}
-                className="flex-1 px-4 py-2 font-mono text-sm border transition-all duration-200 bg-slate-600/50 text-slate-200 border-slate-500 hover:bg-slate-500/50 hover:text-white"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+
     </div>
   );
 }
