@@ -866,12 +866,11 @@ Locked Officers: ${Object.values(assignments).filter(a => isLocked(a)).length}
       finalCountry = availableCountries[Math.floor(Math.random() * availableCountries.length)];
     }
 
-    runShuffleAnimation(finalCountry, async () => {
-      const next = { ...assignments };
-
-      // Only update the selected user
+    // Inner async function so we can retry if server rejects due to a race condition
+    const attemptAssignment = async (country: string, currentAssignments: Assignments, currentLimits: { [c: string]: number }) => {
+      const next = { ...currentAssignments };
       next[userId] = {
-        country: finalCountry,
+        country,
         lockedAt: Date.now(),
         selectedAt: Date.now(),
       };
@@ -883,30 +882,42 @@ Locked Officers: ${Object.values(assignments).filter(a => isLocked(a)).length}
           fullAssignments: next
         });
 
-        // If the server rejected it due to a limit race condition
+        // If the server rejected it due to a limit race condition — silently retry
         if (result && !result.ok && 'conflict' in result && result.conflict) {
-          alert(`⚠️ ${finalCountry} was just taken by another officer!\nPlease click again to re-spin.`);
-          
-          // Re-sync local state with the actual server state
-          setAssignments(result.serverAssignments);
-          saveAssignments(result.serverAssignments);
-          if (result.serverLimits) {
-            setCountryLimits(result.serverLimits);
+          console.log(`🔄 ${country} was full (race condition) — silently re-assigning...`);
+
+          // Sync local state with the actual server state
+          const freshAssignments = result.serverAssignments;
+          const freshLimits = result.serverLimits || currentLimits;
+          setAssignments(freshAssignments);
+          saveAssignments(freshAssignments);
+          setCountryLimits(freshLimits);
+
+          // Pick a new available country from the FRESH server data
+          const stillAvailable = getAvailableCountries(countries, freshAssignments, freshLimits, operators.length);
+          if (stillAvailable.length === 0) {
+            // Truly no countries left — show summary with warning
+            setShufflingDisplay(null);
+            setIsShuffling(false);
+            setShowSummary(true);
+            return;
           }
-          
-          // Reset UI so they can try again
-          setShufflingDisplay(null);
-          setSelectedUser(null);
-          setIsShuffling(false);
-          return; // Stop here! Do not generate PDF or show summary
+
+          const retryCountry = stillAvailable[Math.floor(Math.random() * stillAvailable.length)];
+
+          // Run a new (shorter) shuffle animation and retry automatically
+          runShuffleAnimation(retryCountry, async () => {
+            await attemptAssignment(retryCountry, freshAssignments, freshLimits);
+          });
+          return; // Don't proceed below — let the retry handle it
         }
       }
 
-      // If we made it here, the server accepted it (or we are offline)
+      // Server accepted (or offline) — commit the assignment
       setAssignments(next);
       saveAssignments(next);
       setShufflingDisplay(null);
-      setShowSummary(true); // Show summary after selection
+      setShowSummary(true);
 
       // Save operator status to notepad after assignment
       saveOperatorStatusToNotepad(next, operators, autoSaveFiles);
@@ -914,9 +925,13 @@ Locked Officers: ${Object.values(assignments).filter(a => isLocked(a)).length}
       // Generate PDF for the assigned user
       setTimeout(() => {
         generateUserPdf(userId, next[userId]);
-      }, 1000); // Generate PDF after 1 second delay
+      }, 1000);
+    };
+
+    runShuffleAnimation(finalCountry, async () => {
+      await attemptAssignment(finalCountry, assignments, countryLimits);
     });
-  }, [isShuffling, assignments, countries, selectionStartTime, countryLimits, operators, autoSaveFiles, syncRef]);
+  }, [isShuffling, assignments, countries, selectionStartTime, countryLimits, operators, autoSaveFiles, syncRef, getAvailableCountries]);
 
   const generateFullReportPdf = useCallback(() => {
     try {
