@@ -180,12 +180,17 @@ async function loadOperatorStatusFromNotepad(): Promise<Assignments | null> {
   }
 }
 
+type SaveResult =
+  | { ok: true }
+  | { ok: false; conflict: true; serverAssignments: Assignments; serverLimits: { [country: string]: number } }
+  | { ok: false; conflict: false };
+
 async function saveToServer(
   assignments: Assignments,
   countryLimits: { [country: string]: number },
   fullAssignments?: Assignments,
   reset?: boolean
-): Promise<void> {
+): Promise<SaveResult> {
   try {
     const response = await fetch(`${API_BASE_URL}/save`, {
       method: 'POST',
@@ -193,16 +198,29 @@ async function saveToServer(
       body: JSON.stringify({
         assignments,
         countryLimits,
-        reset: reset ?? false, // Forward the reset flag so server can broadcast it
+        reset: reset ?? false,
         timestamp: Date.now()
       })
     });
+
+    if (response.status === 409) {
+      // Server rejected — country limit exceeded by another client simultaneously
+      const data = await response.json();
+      console.warn('⚠️ Server rejected assignment — country limit exceeded. Re-syncing...', data.violations);
+      return {
+        ok: false,
+        conflict: true,
+        serverAssignments: data.assignments || {},
+        serverLimits: data.countryLimits || {}
+      };
+    }
 
     if (!response.ok) {
       throw new Error('Failed to save to server');
     }
 
     console.log('✅ Data saved to server successfully');
+    return { ok: true };
   } catch (error) {
     console.error('❌ Error saving to server:', error);
     // Fallback to localStorage
@@ -214,6 +232,7 @@ async function saveToServer(
       localStorage.setItem(ASSIGNMENTS_KEY, JSON.stringify({ ...stored, ...assignments }));
     }
     localStorage.setItem(COUNTRY_LIMITS_KEY, JSON.stringify(countryLimits));
+    return { ok: false, conflict: false };
   }
 }
 
@@ -314,9 +333,9 @@ class RealTimeSync {
     }, SYNC_INTERVAL);
   }
 
-  broadcast(data: any) {
+  async broadcast(data: any): Promise<SaveResult | undefined> {
     // Save to server — always includes all fields so the server can broadcast correctly
-    saveToServer(
+    const result = await saveToServer(
       data.assignments || {},
       data.countryLimits || {},
       data.fullAssignments,
@@ -324,6 +343,7 @@ class RealTimeSync {
     );
 
     console.log('📡 Broadcasting changes to server');
+    return result;
   }
 
   disconnect() {
@@ -846,7 +866,7 @@ Locked Officers: ${Object.values(assignments).filter(a => isLocked(a)).length}
       finalCountry = availableCountries[Math.floor(Math.random() * availableCountries.length)];
     }
 
-    runShuffleAnimation(finalCountry, () => {
+    runShuffleAnimation(finalCountry, async () => {
       const next = { ...assignments };
 
       // Only update the selected user
@@ -856,6 +876,33 @@ Locked Officers: ${Object.values(assignments).filter(a => isLocked(a)).length}
         selectedAt: Date.now(),
       };
 
+      // Broadcast change to all connected users and wait to see if server accepts it
+      if (syncRef.current) {
+        const result = await syncRef.current.broadcast({
+          assignments: { [userId]: next[userId] },
+          fullAssignments: next
+        });
+
+        // If the server rejected it due to a limit race condition
+        if (result && !result.ok && 'conflict' in result && result.conflict) {
+          alert(`⚠️ ${finalCountry} was just taken by another officer!\nPlease click again to re-spin.`);
+          
+          // Re-sync local state with the actual server state
+          setAssignments(result.serverAssignments);
+          saveAssignments(result.serverAssignments);
+          if (result.serverLimits) {
+            setCountryLimits(result.serverLimits);
+          }
+          
+          // Reset UI so they can try again
+          setShufflingDisplay(null);
+          setSelectedUser(null);
+          setIsShuffling(false);
+          return; // Stop here! Do not generate PDF or show summary
+        }
+      }
+
+      // If we made it here, the server accepted it (or we are offline)
       setAssignments(next);
       saveAssignments(next);
       setShufflingDisplay(null);
@@ -863,14 +910,6 @@ Locked Officers: ${Object.values(assignments).filter(a => isLocked(a)).length}
 
       // Save operator status to notepad after assignment
       saveOperatorStatusToNotepad(next, operators, autoSaveFiles);
-
-      // Broadcast change to all connected users
-      if (syncRef.current) {
-        syncRef.current.broadcast({
-          assignments: { [userId]: next[userId] },
-          fullAssignments: next
-        });
-      }
 
       // Generate PDF for the assigned user
       setTimeout(() => {

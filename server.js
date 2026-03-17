@@ -23,6 +23,9 @@ app.use(cors({
     'http://localhost:8080',
     'http://10.7.113.235:8080',
     'http://192.168.137.235:8080',
+    'http://202.124.168.157:8080',
+    'http://202.124.168.157:80',
+    'http://202.124.168.157',
     'http://10.7.113.235:8081',
     'http://10.7.113.235:5173',
     'http://10.7.113.235:8082',
@@ -159,6 +162,17 @@ function broadcastToClients(data) {
   }
 }
 
+// Helper: count how many operators are assigned to each country (server-side)
+function getServerCountryStats() {
+  const stats = {};
+  for (const assignment of Object.values(serverData.assignments || {})) {
+    if (assignment && assignment.country) {
+      stats[assignment.country] = (stats[assignment.country] || 0) + 1;
+    }
+  }
+  return stats;
+}
+
 // API Routes
 app.post('/api/save', (req, res) => {
   try {
@@ -169,6 +183,48 @@ app.post('/api/save', (req, res) => {
       serverData.assignments = {};
       console.log('🔄 Reset flag received — clearing all server assignments');
     }
+
+    // ── Server-side limit enforcement (prevents race conditions) ──────────────
+    // Only validate individual assignments (not bulk resets)
+    if (!reset && assignments) {
+      const limits = serverData.countryLimits || {};
+      const violations = [];
+
+      for (const [userId, assignment] of Object.entries(assignments || {})) {
+        if (!assignment || !assignment.country) continue;
+
+        const country = assignment.country;
+        const limit = limits[country];
+        if (!limit) continue; // No limit set for this country — allow
+
+        // Count how many are already assigned to this country on the SERVER
+        // Exclude the current userId in case this is a re-assignment
+        let currentCount = 0;
+        for (const [existingId, existing] of Object.entries(serverData.assignments || {})) {
+          if (existingId !== String(userId) && existing && existing.country === country) {
+            currentCount++;
+          }
+        }
+
+        if (currentCount >= limit) {
+          violations.push({ userId, country, limit, currentCount });
+          console.warn(`⚠️ LIMIT EXCEEDED: ${country} is at ${currentCount}/${limit} — rejecting assignment for user ${userId}`);
+        }
+      }
+
+      if (violations.length > 0) {
+        // Reject the whole request and send back current server state so client can re-pick
+        return res.status(409).json({
+          success: false,
+          error: 'Country limit exceeded',
+          violations,
+          // Send current server assignments so the client immediately re-syncs
+          assignments: serverData.assignments,
+          countryLimits: serverData.countryLimits
+        });
+      }
+    }
+    // ─────────────────────────────────────────────────────────────────────────
 
     // Update server data
     if (assignments) serverData.assignments = { ...serverData.assignments, ...assignments };
