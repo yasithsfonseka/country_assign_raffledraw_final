@@ -4,17 +4,22 @@
 
 ### 1. **Frontend Configuration** (`src/components/CountryAssignment.tsx`)
 
-**Update these lines:**
+**By default, the server is set to use relative URLs in production:**
 ```typescript
-// Line 19-23 - UPDATE THESE FOR YOUR SERVER
-const WEBSOCKET_URL = "ws://your-domain.com:8080";
-const API_BASE_URL = "https://your-domain.com/api";
-const SSE_URL = "https://your-domain.com/api/updates";
+if (isProduction) {
+  return {
+    API_BASE_URL: "/api",
+    WEBSOCKET_URL: `ws://${window.location.host}/ws`,
+    SSE_URL: "/api/updates"
+  };
+}
 ```
+This is the recommended setting for Docker/Nginx deployments as it avoids CORS issues.
 
-**Replace `your-domain.com` with your actual server domain:**
-- `https://your-server-domain.com/api`
-- `wss://your-server-domain.com` (if using HTTPS)
+**If your API is on a DIFFERENT server/subdomain, update these:**
+- `API_BASE_URL: "https://your-api-domain.com/api"`
+- `SSE_URL: "https://your-api-domain.com/api/updates"`
+- `WEBSOCKET_URL: "wss://your-api-domain.com"`
 
 ### 2. **Server Configuration** (`server.js`)
 

@@ -2,51 +2,32 @@ version: '3.8'
 
 services:
   country-assignment:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: country-assignment-app
+    build: .
+    container_name: country-assignment
+    restart: always
     ports:
       - "3000:3000"
+    volumes:
+      # Data persistence for assignments and limits
+      - ./server-data.json:/app/server-data.json
+      # Configuration files that can be edited from host
+      - ./public/countries.txt:/app/public/countries.txt
+      - ./public/operators.txt:/app/public/operators.txt
+      - ./public/robots.txt:/app/public/robots.txt
+      - ./public/officers.json:/app/public/officers.json
     environment:
-      - NODE_ENV=production
       - PORT=3000
       - HOST=0.0.0.0
-    volumes:
-      - ./data:/app/data
-      - ./server-data.json:/app/server-data.json
-    restart: unless-stopped
-    networks:
-      - country-assignment-network
-    healthcheck:
-      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/api/health', (res) => { process.exit(res.statusCode === 200 ? 0 : 1) }).on('error', () => process.exit(1))"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
+      - NODE_ENV=production
 
-  # Optional: Add nginx reverse proxy for production
   nginx:
     image: nginx:alpine
-    container_name: country-assignment-nginx
+    container_name: country-assignment-proxy
+    restart: always
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./ssl:/etc/nginx/ssl:ro
     depends_on:
       - country-assignment
-    restart: unless-stopped
-    networks:
-      - country-assignment-network
-    profiles:
-      - production
-
-networks:
-  country-assignment-network:
-    driver: bridge
-
-volumes:
-  country-assignment-data:
-    driver: local
